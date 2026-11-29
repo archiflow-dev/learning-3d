@@ -31,6 +31,7 @@ import { Lesson28ClothSim } from './lessons/Lesson28ClothSim';
 import { Lesson29ColorScience } from './lessons/Lesson29ColorScience';
 import { Lesson30PostProcessing } from './lessons/Lesson30PostProcessing';
 import { Lesson31DisplaysVR } from './lessons/Lesson31DisplaysVR';
+import { Lesson32Modern3DCapstone } from './lessons/Lesson32Modern3DCapstone';
 
 const STORAGE_KEY = 'learning_3d_completed_lessons_v1';
 const LANG_KEY = 'learning_3d_lang_v1';
@@ -397,6 +398,13 @@ export const App: React.FC = () => {
             lang={lang}
             isCompleted={completedIds.includes('L31')}
             onToggleComplete={() => toggleLessonComplete('L31')}
+            onBackToPortal={() => navigateToLesson(null)}
+          />
+        ) : selectedLessonId === 'L32' ? (
+          <Lesson32Modern3DCapstone
+            lang={lang}
+            isCompleted={completedIds.includes('L32')}
+            onToggleComplete={() => toggleLessonComplete('L32')}
             onBackToPortal={() => navigateToLesson(null)}
           />
         ) : activeLessonObj ? (

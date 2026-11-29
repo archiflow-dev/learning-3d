@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lesson 32: 现代 3D Foundation 终极贯通：glTF、WebGPU 与 3D Gaussian Splatting | Learning 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <style>
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    input[type="range"] {
+      accent-color: #6366f1;
+    }
+    body.lang-zh .en-only { display: none !important; }
+    body.lang-en .zh-only { display: none !important; }
+  </style>
+</head>
+<body class="lang-zh min-h-screen pb-16">
+  <!-- Header -->
+  <header class="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+          STAGE 6 · LESSON 32 · CAPSTONE FINALE
+        </span>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+            <span class="zh-only">现代 3D Foundation 终极贯通：glTF、WebGPU 与 3D Gaussian Splatting</span>
+            <span class="en-only">Modern 3D Foundation Capstone: glTF, WebGPU, SDF &amp; 3D Gaussian Splatting</span>
+          </h1>
+          <p class="text-xs text-slate-400">
+            <span class="zh-only">全课程 32 讲大一统收官 · 协方差分解 $\Sigma=RSS^TR^T$、雅可比透视投影 $\Sigma'=JW\Sigma W^TJ^T$、SDF 球体追踪与现代 3D 资产管线</span>
+            <span class="en-only">Grand Finale of All 32 Lessons · Covariance $\Sigma=RSS^TR^T$, EWA Jacobian Projection $\Sigma'=JW\Sigma W^TJ^T$, SDF &amp; glTF/WebGPU</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="langToggleBtn" onclick="toggleLanguage()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-xs font-bold text-slate-100 transition flex items-center gap-1.5 shadow">
+          <span>🌐</span>
+          <span id="langBtnText">EN / 中文</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+    <!-- Navigation Tabs -->
+    <nav class="grid grid-cols-2 lg:grid-cols-4 gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-800">
+      <button onclick="switchTab(1)" id="tabBtn1" class="tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">
+        <span class="zh-only">📐 1. 3Blue1Brown 3DGS 协方差与雅可比投影</span>
+        <span class="en-only">📐 1. 3Blue1Brown 3DGS Covariance &amp; Jacobian</span>
+      </button>
+      <button onclick="switchTab(2)" id="tabBtn2" class="tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-400 hover:text-white hover:bg-slate-800/60">
+        <span class="zh-only">🔬 2. 双实验台：四大 3D 表示法 + 3DGS 合成器</span>
+        <span class="en-only">🔬 2. Dual Labs: 4 Representations + 3DGS Lab</span>
+      </button>
+      <button onclick="switchTab(3)" id="tabBtn3" class="tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-400 hover:text-white hover:bg-slate-800/60">
+        <span class="zh-only">🎥 3. glTF / OpenUSD / WebGPU 与 32 课融通</span>
+        <span class="en-only">🎥 3. glTF / USD / WebGPU &amp; 32-Lesson Map</span>
+      </button>
+      <button onclick="switchTab(4)" id="tabBtn4" class="tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-400 hover:text-white hover:bg-slate-800/60">
+        <span class="zh-only">🎮 4. 终极闯关：3D Foundation 总架构师 (3关)</span>
+        <span class="en-only">🎮 4. Finale Game: Chief 3D Foundation Architect</span>
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: 3Blue1Brown Intuition ==================== -->
+    <section id="tab1" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left Column: Deep Derivations -->
+        <div class="lg:col-span-6 space-y-5">
+          <!-- Card 1 -->
+          <div class="glass-panel rounded-2xl p-6 space-y-3">
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold">
+              <span class="zh-only">第一部分 · 3D 高斯椭球的协方差正定分解 (L03 + L04 贯通)</span>
+              <span class="en-only">Part 1 · 3D Gaussian Covariance Factorization (Uniting L03 &amp; L04)</span>
+            </div>
+            <h2 class="text-lg font-extrabold text-white">
+              <span class="zh-only">1. 为什么 $\Sigma = R\,S\,S^T\,R^T$ 能保证三维高斯椭球永远不炸裂？</span>
+              <span class="en-only">1. Why Does $\Sigma = R\,S\,S^T\,R^T$ Guarantee a Valid 3D Gaussian Ellipsoid?</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed zh-only">
+              <strong>3D Gaussian Splatting (3DGS, Kerbl et al. SIGGRAPH 2023)</strong> 用数百万个柔化边界的三维各向异性高斯椭球取代了传统三角网格：
+              $$G(\mathbf{x}) = \exp\!\left(-\frac{1}{2}(\mathbf{x}-\boldsymbol{\mu})^T \Sigma^{-1} (\mathbf{x}-\boldsymbol{\mu})\right)$$
+              <strong>3Blue1Brown 几何追问</strong>：如何从单位球构造任意朝向的三维椭球？满足 $\mathbf{u}^T\mathbf{u} \le 1$ 的单位球，先经过<strong>第 3 课的对角缩放矩阵 $S = \text{diag}(s_x, s_y, s_z)$</strong> 拉成椭球，再经过<strong>第 4 课的单位四元数旋转矩阵 $R(q) \in SO(3)$</strong> 旋转到任意姿态：$\mathbf{x} - \boldsymbol{\mu} = R\,S\,\mathbf{u}$。反解出 $\mathbf{u} = (RS)^{-1}(\mathbf{x}-\boldsymbol{\mu})$ 并代入 $\mathbf{u}^T\mathbf{u}$：
+            </p>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed en-only">
+              <strong>3D Gaussian Splatting (3DGS)</strong> represents scenes with millions of anisotropic 3D Gaussians $G(\mathbf{x}) = \exp(-\frac{1}{2}(\mathbf{x}-\boldsymbol{\mu})^T\Sigma^{-1}(\mathbf{x}-\boldsymbol{\mu}))$. <strong>3Blue1Brown Geometric Insight</strong>: Deforming a unit sphere $\|\mathbf{u}\|^2 \le 1$ by <strong>Lesson 3 Scaling $S=\text{diag}(s_x,s_y,s_z)$</strong> and <strong>Lesson 4 Quaternion Rotation $R(q)\in SO(3)$</strong> sets $\mathbf{x}-\boldsymbol{\mu} = RS\mathbf{u}$. Substituting $\mathbf{u} = (RS)^{-1}(\mathbf{x}-\boldsymbol{\mu})$ into $\mathbf{u}^T\mathbf{u}$ immediately reveals $\Sigma$:
+            </p>
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-xs overflow-x-auto">
+              $$\mathbf{u}^T\mathbf{u} = (\mathbf{x}-\boldsymbol{\mu})^T \underbrace{\big(R\,S\,S^T\,R^T\big)^{-1}}_{\Sigma^{-1}} (\mathbf{x}-\boldsymbol{\mu}) \quad\Longrightarrow\quad \Sigma = R\,S\,S^T\,R^T$$
+            </div>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed zh-only">
+              如果在神经网络梯度下降中直接优化对称矩阵 $\Sigma$ 的 6 个分量，一步过大的梯度就会产生<strong>负特征值（$\lambda < 0$）</strong>，使椭球瞬间变成体积无穷大的双曲面而崩溃！而参数化为四元数 $\mathbf{q} \in \mathbb{R}^4$ 与对数缩放 $\mathbf{s} \in \mathbb{R}^3$ 后，对于任意向量 $\mathbf{v}$ 都有 $\mathbf{v}^T \Sigma \mathbf{v} = \|S^T R^T \mathbf{v}\|^2 \ge 0$——<strong>协方差矩阵在数学上 100% 永远对称半正定 (PSD)</strong>！
+            </p>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed en-only">
+              Directly optimizing the 6 entries of $\Sigma$ via gradient descent easily produces negative eigenvalues ($\lambda < 0$, exploding hyperboloids!). Parameterizing via quaternion $\mathbf{q}$ and scale $\mathbf{s}$ guarantees $\mathbf{v}^T\Sigma\mathbf{v} = \|S^T R^T\mathbf{v}\|^2 \ge 0$—<strong>strictly Positive Semi-Definite (PSD) forever</strong>!
+            </p>
+          </div>
+
+          <!-- Card 2 -->
+          <div class="glass-panel rounded-2xl p-6 space-y-3">
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+              <span class="zh-only">第二部分 · 雅可比局部线性化与 2D 泼溅投影 (L06 + L18 贯通)</span>
+              <span class="en-only">Part 2 · Perspective Jacobian &amp; 2D Splat Projection (L06 + L18)</span>
+            </div>
+            <h2 class="text-lg font-extrabold text-white">
+              <span class="zh-only">2. 透视除法不是线性变换，如何把 3D 椭球投影成 2D 屏幕高斯斑点？</span>
+              <span class="en-only">2. Perspective Division Is Nonlinear—How Do We Project a 3D Gaussian to 2D?</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed zh-only">
+              高斯分布有一个黄金性质：经过任何<strong>线性变换 $A$</strong> 后，它依然是高斯分布，且新协方差为 $A\,\Sigma\,A^T$。因此从世界空间到相机空间（<strong>第 6 课视图旋转矩阵 $W$</strong>），协方差变为 $\Sigma_{\text{cam}} = W\Sigma W^T$。然而<strong>第 18 课的透视投影</strong> $\pi(t_x, t_y, t_z) = \big(f_x\frac{t_x}{t_z},\; f_y\frac{t_y}{t_z}\big)^T$ 除以了深度 $t_z$，是<strong>非线性的</strong>！
+            </p>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed en-only">
+              A Gaussian under a linear map $A$ remains Gaussian with covariance $A\Sigma A^T$. Transforming to camera space via <strong>Lesson 6 View Rotation $W$</strong> gives $W\Sigma W^T$. However, <strong>Lesson 18 Perspective Projection</strong> $\pi(t_x,t_y,t_z) = (f_x t_x/t_z, f_y t_y/t_z)^T$ divides by $t_z$ and is <strong>nonlinear</strong>!
+            </p>
+            <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 text-xs overflow-x-auto">
+              $$J = \frac{\partial \pi(\mathbf{t})}{\partial \mathbf{t}} = \begin{bmatrix} \frac{f_x}{t_z} & 0 & -\frac{f_x t_x}{t_z^2} \\ 0 & \frac{f_y}{t_z} & -\frac{f_y t_y}{t_z^2} \end{bmatrix} \quad\Longrightarrow\quad \Sigma_{2\text{D}}' = J\,W\,\Sigma\,W^T\,J^T$$
+            </div>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed zh-only">
+              <strong>Zwicker EWA Splatting 的微积分神来之笔</strong>：既然每个高斯椭球都很小，我们在椭球中心 $\mathbf{t} = (t_x, t_y, t_z)^T$ 处对透视映射 $\pi(\mathbf{t})$ 做<strong>一阶泰勒展开（求 $2\times 3$ 雅可比矩阵 $J$）</strong>！局部线性化后，3D 椭球就直接投影成屏幕上的 $2\times 2$ 二维高斯椭圆 $\Sigma_{2\text{D}}' = J W \Sigma W^T J^T$，使渲染速度从 NeRF 的每帧数秒飙升至 <strong>200+ FPS 实时光栅化</strong>！
+            </p>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed en-only">
+              <strong>Zwicker's EWA Splatting Insight</strong>: Taylor-expanding $\pi(\mathbf{t})$ to first order at the Gaussian center $\mathbf{t}$ yields the $2\times 3$ <strong>Perspective Jacobian Matrix $J$</strong>! Under this local affine approximation, the 3D ellipsoid projects analytically to a 2D screen Gaussian $\Sigma_{2\text{D}}' = JW\Sigma W^TJ^T$, enabling <strong>200+ FPS rasterization</strong>!
+            </p>
+          </div>
+
+          <!-- Card 3 -->
+          <div class="glass-panel rounded-2xl p-6 space-y-3">
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+              <span class="zh-only">第三部分 · 隐式 SDF 球体追踪 vs 显式前向后 $\alpha$ 混合</span>
+              <span class="en-only">Part 3 · Implicit SDF Sphere Tracing vs. Front-to-Back α-Blending</span>
+            </div>
+            <h2 class="text-lg font-extrabold text-white">
+              <span class="zh-only">3. 隐式神经场 (SDF/NeRF) 与显式泼溅 (3DGS) 的终极对决</span>
+              <span class="en-only">3. Implicit Fields (SDF/NeRF) vs. Explicit Splatting (3DGS)</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed zh-only">
+              在现代 3D Foundation 中，<strong>隐式表示 (Implicit SDF / NeRF)</strong> 利用<strong>球体追踪 (Sphere Tracing)</strong> 沿着射线安全推进 $t_{k+1} = t_k + f_{\text{SDF}}(\mathbf{o}+t_k\mathbf{d})$（因为当前点到最近表面的距离为 $f$，所以在半径 $f$ 的球内绝对不会撞到任何物体！）；而 <strong>3DGS</strong> 则通过 GPU 基数排序将高斯斑点由近及远排列，执行与 NeRF 离散体渲染同构的<strong>前向后透射率混合 (Front-to-Back $\alpha$-Blending)</strong>：
+            </p>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed en-only">
+              <strong>Implicit SDFs</strong> march along rays via <strong>Sphere Tracing</strong> $t_{k+1} = t_k + f_{\text{SDF}}(\mathbf{o}+t_k\mathbf{d})$ (guaranteed not to penetrate any surface within radius $f_{\text{SDF}}$), whereas <strong>3DGS</strong> radix-sorts splats front-to-back per $16\times 16$ tile and accumulates transmittance $T_i$:
+            </p>
+            <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3 text-xs overflow-x-auto">
+              $$\mathbf{C}_{\text{pixel}} = \sum_{i=1}^{N} \mathbf{c}_i(\mathbf{d})\,\alpha_i\,T_i, \qquad T_i = \prod_{j=1}^{i-1}(1 - \alpha_j)$$
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive 3Blue1Brown Visualizer -->
+        <div class="lg:col-span-6 space-y-5">
+          <div class="glass-panel rounded-2xl p-6 space-y-4 sticky top-24">
+            <div>
+              <h3 class="text-base font-extrabold text-white">
+                <span class="zh-only">🔬 3D 高斯协方差 $\Sigma = RSS^TR^T$ 与透视雅可比 $J$ 投影显微镜</span>
+                <span class="en-only">🔬 3D Gaussian $\Sigma = RSS^TR^T$ &amp; Jacobian $J$ Projection Microscope</span>
+              </h3>
+              <p class="text-xs text-slate-400">
+                <span class="zh-only">调节半轴缩放 $(s_x, s_y)$、四元数旋转角 $\theta$ 与相机深度 $t_z$，实时查看正定矩阵 $\Sigma$、雅可比 $J$ 与投影椭圆长短轴</span>
+                <span class="en-only">Adjust scales $(s_x, s_y)$, rotation $\theta$, and depth $t_z$ to inspect $\Sigma = RSS^TR^T$, Jacobian $J$, and 2D projected splat</span>
+              </p>
+            </div>
+
+            <canvas id="mathCanvas" width="600" height="390" class="w-full rounded-xl bg-slate-950 border border-slate-800 shadow-inner"></canvas>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300 font-semibold">Scale Ratio $s_x / s_y$</span>
+                  <span id="mathScaleVal" class="font-mono text-indigo-300 font-bold">2.20 : 0.70</span>
+                </div>
+                <input id="mathScaleSlider" type="range" min="0.6" max="2.8" step="0.1" value="2.2" oninput="drawMathCanvas()" class="w-full" />
+              </div>
+
+              <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300 font-semibold">Rotation $\theta_q$</span>
+                  <span id="mathRotVal" class="font-mono text-emerald-300 font-bold">35°</span>
+                </div>
+                <input id="mathRotSlider" type="range" min="-90" max="90" step="1" value="35" oninput="drawMathCanvas()" class="w-full" />
+              </div>
+
+              <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300 font-semibold">Depth $t_z$</span>
+                  <span id="mathTzVal" class="font-mono text-amber-300 font-bold">1.80 m</span>
+                </div>
+                <input id="mathTzSlider" type="range" min="1.0" max="3.5" step="0.1" value="1.8" oninput="drawMathCanvas()" class="w-full" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+                <div class="text-slate-400">Eigenvalues $\lambda_1, \lambda_2$</div>
+                <div id="readEig" class="font-mono font-bold text-emerald-400 mt-0.5">+4.84, +0.49 (PSD ✓)</div>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+                <div class="text-slate-400">Jacobian Scale $f/t_z$</div>
+                <div id="readJac" class="font-mono font-bold text-sky-400 mt-0.5">0.556×</div>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+                <div class="text-slate-400">2D Splat Determinant</div>
+                <div id="readDet2d" class="font-mono font-bold text-amber-300 mt-0.5">0.226</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: Dual Interactive Labs ==================== -->
+    <section id="tab2" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Lab 1: Four 3D Representations Arena (Mesh / Voxel / SDF / 3DGS) -->
+        <div class="lg:col-span-6 glass-panel rounded-2xl p-6 space-y-4">
+          <div>
+            <span class="text-xs font-mono text-indigo-400 font-bold">INTERACTIVE LAB 01</span>
+            <h3 class="text-lg font-extrabold text-white">
+              <span class="zh-only">现代 3D 四大表示法同屏实验室 (Mesh / Voxel / SDF / 3DGS)</span>
+              <span class="en-only">Modern 3D Four Representations Arena (Mesh / Voxel / SDF / 3DGS)</span>
+            </h3>
+            <p class="text-xs text-slate-400">
+              <span class="zh-only">切换同一个 3D 几何体的四种底层数学表达，并在 SDF 模式下单步观察球体追踪 (Sphere Tracing) 安全圆！</span>
+              <span class="en-only">Compare all 4 foundational 3D representations and inspect unbounding SDF Sphere-Tracing safety circles!</span>
+            </p>
+          </div>
+
+          <canvas id="repCanvas" width="540" height="330" class="w-full rounded-xl bg-slate-950 border border-slate-800"></canvas>
+
+          <div class="grid grid-cols-4 gap-1.5 text-xs">
+            <button onclick="setRepMode('mesh')" id="repBtnMesh" class="py-2 rounded-xl font-bold border bg-slate-800 text-slate-300 border-slate-700">
+              1. Triangle Mesh
+            </button>
+            <button onclick="setRepMode('voxel')" id="repBtnVoxel" class="py-2 rounded-xl font-bold border bg-slate-800 text-slate-300 border-slate-700">
+              2. Voxel Grid
+            </button>
+            <button onclick="setRepMode('sdf')" id="repBtnSdf" class="py-2 rounded-xl font-bold border bg-indigo-600 text-white border-indigo-400">
+              3. Implicit SDF
+            </button>
+            <button onclick="setRepMode('gs')" id="repBtnGs" class="py-2 rounded-xl font-bold border bg-slate-800 text-slate-300 border-slate-700">
+              4. 3DGS Splats
+            </button>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300 font-semibold">
+                <span class="zh-only">视角旋转 / SDF 射线倾角 $\alpha_{\text{ray}}$</span>
+                <span class="en-only">View Angle / SDF Ray Angle $\alpha_{\text{ray}}$</span>
+              </span>
+              <span id="repAngleVal" class="font-mono text-indigo-300 font-bold">18°</span>
+            </div>
+            <input id="repAngleSlider" type="range" min="-35" max="45" step="1" value="18" oninput="drawRepCanvas()" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Lab 2: Interactive 3D Gaussian Splatting (3DGS) Alpha Compositor -->
+        <div class="lg:col-span-6 glass-panel rounded-2xl p-6 space-y-4">
+          <div>
+            <span class="text-xs font-mono text-emerald-400 font-bold">INTERACTIVE LAB 02</span>
+            <h3 class="text-lg font-extrabold text-white">
+              <span class="zh-only">3D Gaussian Splatting 实时椭球泼溅与前向后 $\alpha$ 混合工作台</span>
+              <span class="en-only">Real-Time 3D Gaussian Splatting &amp; Front-to-Back α-Compositor</span>
+            </h3>
+            <p class="text-xs text-slate-400">
+              <span class="zh-only">操控 3D 高斯椭球簇的核缩放 $S$、不透明度 $\alpha_0$ 与球谐视角高光，实时观察深度排序与透射率 $T_i$ 衰减</span>
+              <span class="en-only">Manipulate Gaussian splat scale $S$, opacity $\alpha_0$, and Spherical Harmonics view angle with live $T_i$ sorting</span>
+            </p>
+          </div>
+
+          <canvas id="splatCanvas" width="540" height="330" class="w-full rounded-xl bg-slate-950 border border-slate-800"></canvas>
+
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+              <div class="flex justify-between mb-1"><span>Splat Scale $S$</span><span id="gsScaleVal" class="font-mono text-indigo-300">1.15</span></div>
+              <input id="gsScaleSlider" type="range" min="0.4" max="2.2" step="0.05" value="1.15" oninput="drawSplatCanvas()" class="w-full" />
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+              <div class="flex justify-between mb-1"><span>Opacity $\alpha_0$</span><span id="gsAlphaVal" class="font-mono text-emerald-300">0.78</span></div>
+              <input id="gsAlphaSlider" type="range" min="0.2" max="0.98" step="0.02" value="0.78" oninput="drawSplatCanvas()" class="w-full" />
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
+              <div class="flex justify-between mb-1"><span>Camera Orbit $\phi$</span><span id="gsOrbitVal" class="font-mono text-amber-300">25°</span></div>
+              <input id="gsOrbitSlider" type="range" min="-120" max="120" step="2" value="25" oninput="drawSplatCanvas()" class="w-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: glTF / OpenUSD / WebGPU & 32-Lesson Map ==================== -->
+    <section id="tab3" class="hidden space-y-6">
+      <div class="glass-panel rounded-2xl p-6 space-y-5">
+        <div class="border-b border-slate-800 pb-4">
+          <span class="text-xs font-mono text-amber-400 font-bold">CAPSTONE SYNTHESIS · LESSONS 01–32</span>
+          <h2 class="text-xl font-extrabold text-white mt-1">
+            <span class="zh-only">glTF 2.0、OpenUSD、WebGPU 计算管线与 32 课知识大一统图谱</span>
+            <span class="en-only">glTF 2.0, OpenUSD, WebGPU Compute &amp; The 32-Lesson Synthesis Map</span>
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-5 space-y-2">
+            <div class="text-indigo-400 font-bold">1. glTF 2.0 ("The JPEG of 3D")</div>
+            <p class="zh-only">
+              <code>glTF 2.0</code> 将本课程前五阶段的核心数学直接固化为标准 JSON + 二进制缓冲区（<code>.glb</code>）：<code>nodes</code> 存储第 4/5 课的 TRS 四元数层级树；<code>meshes/accessors</code> 零拷贝映射顶点、法线与第 22 课切线空间 TBN；<code>skins</code> 存储第 26 课骨骼逆绑定矩阵 $B_i^{-1}$；<code>materials</code> 直接采用第 21 课 Cook-Torrance 微表面 Metallic-Roughness PBR 模型！
+            </p>
+            <p class="en-only">
+              <code>glTF 2.0</code> encodes our entire curriculum into zero-copy GPU buffers: <code>nodes</code> store L04/L05 TRS hierarchies; <code>accessors</code> map vertices &amp; L22 TBN frames; <code>skins</code> store L26 inverse bind matrices $B_i^{-1}$; <code>materials</code> use L21 microfacet PBR.
+            </p>
+          </div>
+
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-5 space-y-2">
+            <div class="text-emerald-400 font-bold">2. OpenUSD &amp; LIVRPS Composition</div>
+            <p class="zh-only">
+              皮克斯开源的 <strong>OpenUSD</strong> 解决了超大规模虚拟世界的多工种非破坏性协同：通过 <strong>LIVRPS</strong>（Local, Inherits, VariantSets, References, Payloads, SubLayers）合成弧优先级，让建模、材质、骨骼动画与灯光师在同一场景图上叠加覆写（Override）而互不污染源文件。
+            </p>
+            <p class="en-only">
+              Pixar's <strong>OpenUSD</strong> powers massive worlds via non-destructive <strong>LIVRPS</strong> composition arcs (Local, Inherits, VariantSets, References, Payloads, SubLayers), letting layout, shading, rigging, and lighting artists collaborate concurrently.
+            </p>
+          </div>
+
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-5 space-y-2">
+            <div class="text-amber-400 font-bold">3. WebGPU Compute + Render Unification</div>
+            <p class="zh-only">
+              相比老旧的 WebGL 全局状态机，现代 <strong>WebGPU</strong> 提供了显式命令编码器（<code>GPUCommandEncoder</code>）、绑定组（<code>GPUBindGroup</code>）与一等公民<strong>通用计算着色器（<code>@compute</code> WGSL）</strong>。在渲染 3DGS 或物理布料时，我们先用 Compute Shader 并行执行协方差投影 $\Sigma' = JW\Sigma W^TJ^T$ 与基数排序，再无缝交给光栅化管线完成实时合成！
+            </p>
+            <p class="en-only">
+              Replacing WebGL's global state machine, <strong>WebGPU</strong> unifies explicit command buffers and first-class <code>@compute</code> shaders—running parallel 3DGS Jacobian projection and radix sorting directly on the GPU before rasterization.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 3-Mission Capstone Game ==================== -->
+    <section id="tab4" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 glass-panel rounded-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-xs font-mono text-amber-400 font-bold">CAPSTONE 3-MISSION FINALE</span>
+              <h3 class="text-lg font-extrabold text-white">
+                <span class="zh-only">🎮 现代 3D Foundation 首席总架构师</span>
+                <span class="en-only">🎮 Chief 3D Foundation Architect</span>
+              </h3>
+            </div>
+            <span id="gameProgressBadge" class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold">
+              0 / 3 Passed
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="selectMission(1)" id="missionBtn1" class="py-2 rounded-xl text-xs font-bold border bg-indigo-600 text-white border-indigo-400">
+              <span class="zh-only">关卡 1 · 协方差正定</span>
+              <span class="en-only">Mission 1 · PSD Σ</span>
+            </button>
+            <button onclick="selectMission(2)" id="missionBtn2" class="py-2 rounded-xl text-xs font-bold border bg-slate-800 text-slate-400 border-slate-700">
+              <span class="zh-only">关卡 2 · 泼溅深度序</span>
+              <span class="en-only">Mission 2 · Sort</span>
+            </button>
+            <button onclick="selectMission(3)" id="missionBtn3" class="py-2 rounded-xl text-xs font-bold border bg-slate-800 text-slate-400 border-slate-700">
+              <span class="zh-only">关卡 3 · SDF 球追踪</span>
+              <span class="en-only">Mission 3 · SDF</span>
+            </button>
+          </div>
+
+          <!-- Mission 1 Panel -->
+          <div id="missionPanel1" class="space-y-3 text-xs text-slate-300">
+            <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div class="font-bold text-indigo-300">
+                <span class="zh-only">任务 1：拯救非正定炸裂的 3DGS 协方差矩阵 ($\Sigma = RSS^TR^T$)</span>
+                <span class="en-only">Mission 1: Rescue Exploding Non-PSD 3DGS Covariance ($\Sigma = RSS^TR^T$)</span>
+              </div>
+              <p class="zh-only">
+                反向传播直接更新对称矩阵 $\Sigma$ 的 6 个分量后，特征值变成了 $\lambda_1 = +2.4,\; \lambda_2 = -0.65 < 0$，高斯椭球蜕变成发散双曲面并撑爆全屏！请将参数化切换为<strong>四元数旋转 $R(q)$ + 对数缩放 $S$ 的乘积分解 $\Sigma = RSS^TR^T$</strong>！
+              </p>
+              <p class="en-only">
+                Unconstrained gradient descent on raw $\Sigma$ produced a negative eigenvalue $\lambda_2 = -0.65 < 0$, turning ellipsoids into exploding hyperboloids! Switch to <strong>Quaternion $R(q)$ + Scale $S$ factorization $\Sigma = RSS^TR^T$</strong>!
+              </p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setGameM1('raw_6dof')" id="m1BtnRaw" class="p-2.5 rounded-xl border text-left font-mono bg-rose-500/20 border-rose-500 text-rose-200">
+                Raw 6-DOF Matrix Σ<br/><span class="text-[10px] opacity-75">λ₂ = -0.65 (Hyperboloid!)</span>
+              </button>
+              <button onclick="setGameM1('rssrt')" id="m1BtnPsd" class="p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400">
+                Σ = R(q)·S·Sᵀ·R(q)ᵀ<br/><span class="text-[10px] opacity-75">Guaranteed PSD (λ_i &gt; 0)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Mission 2 Panel -->
+          <div id="missionPanel2" class="hidden space-y-3 text-xs text-slate-300">
+            <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div class="font-bold text-emerald-300">
+                <span class="zh-only">任务 2：修复前后穿插的 3DGS 瓦片光栅化管线</span>
+                <span class="en-only">Mission 2: Fix Out-of-Order 3DGS Tile Alpha-Blending</span>
+              </div>
+              <p class="zh-only">
+                由于前向后透射率递推 $T_{i+1} = T_i(1-\alpha_i)$ 严格不满足交换律，未按相机深度 $t_z$ 排序直接混合导致远景斑点遮挡了近景人物！请开启 WebGPU <strong>16×16 瓦片 64-bit 基数排序 (Tile-Depth Radix Sort)</strong>！
+              </p>
+              <p class="en-only">
+                Front-to-back $\alpha$-blending $\sum \mathbf{c}_i\alpha_i T_i$ is non-commutative! Enable <strong>WebGPU 16×16 Tile Front-to-Back Radix Sort</strong> so near splats properly occlude far splats!
+              </p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setGameM2('unsorted')" id="m2BtnUnsort" class="p-2.5 rounded-xl border text-left font-mono bg-rose-500/20 border-rose-500 text-rose-200">
+                Unsorted Buffer Order<br/><span class="text-[10px] opacity-75">Depth Inversion Artifact</span>
+              </button>
+              <button onclick="setGameM2('radix_sorted')" id="m2BtnSort" class="p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400">
+                Tile-Depth Radix Sort<br/><span class="text-[10px] opacity-75">Exact Front-to-Back T_i</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Mission 3 Panel -->
+          <div id="missionPanel3" class="hidden space-y-3 text-xs text-slate-300">
+            <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div class="font-bold text-amber-300">
+                <span class="zh-only">任务 3：消除隐式曲面光线步进的穿模漏交 (SDF Sphere Tracing)</span>
+                <span class="en-only">Mission 3: Eliminate Raymarching Tunneling via SDF Sphere Tracing</span>
+              </div>
+              <p class="zh-only">
+                固定步长光线步进 ($\Delta t = 0.45$) 直接穿过了薄壁圆环表面！请切换为以当前点欧氏符号距离 $f_{\text{SDF}}(\mathbf{p}_k)$ 为安全步长的 <strong>Sphere Tracing ($t_{k+1} = t_k + f_{\text{SDF}}(\mathbf{p}_k)$)</strong>！
+              </p>
+              <p class="en-only">
+                Fixed-step raymarching ($\Delta t = 0.45$) tunnels right through thin surfaces! Switch to <strong>Exact SDF Sphere Tracing ($t_{k+1} = t_k + f_{\text{SDF}}(\mathbf{p}_k)$)</strong>!
+              </p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setGameM3('fixed_step')" id="m3BtnFixed" class="p-2.5 rounded-xl border text-left font-mono bg-rose-500/20 border-rose-500 text-rose-200">
+                Fixed Step Δt = 0.45<br/><span class="text-[10px] opacity-75">Tunnels Through Surface</span>
+              </button>
+              <button onclick="setGameM3('sphere_trace')" id="m3BtnSphere" class="p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400">
+                Sphere Trace Δt = SDF(p)<br/><span class="text-[10px] opacity-75">Zero-Tunneling Guarantee</span>
+              </button>
+            </div>
+          </div>
+
+          <button onclick="verifyGameMission()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-600/25 transition">
+            <span class="zh-only">⚡ 运行终极 3D Foundation 验收测试</span>
+            <span class="en-only">⚡ Run Capstone Verification</span>
+          </button>
+
+          <div id="gameFeedbackBox" class="hidden p-3.5 rounded-xl border text-xs leading-relaxed"></div>
+        </div>
+
+        <div class="lg:col-span-7 glass-panel rounded-2xl p-6 flex flex-col justify-between">
+          <canvas id="gameCanvas" width="600" height="360" class="w-full rounded-xl bg-slate-950 border border-slate-800"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentLang = 'zh';
+    let currentTab = 1;
+    let repMode = 'sdf';
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'zh' ? 'en' : 'zh';
+      document.body.classList.toggle('lang-zh', currentLang === 'zh');
+      document.body.classList.toggle('lang-en', currentLang === 'en');
+      drawMathCanvas();
+      drawRepCanvas();
+      drawSplatCanvas();
+      drawGameCanvas();
+    }
+
+    function switchTab(tabId) {
+      currentTab = tabId;
+      for (let i = 1; i <= 4; i++) {
+        const sec = document.getElementById('tab' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (i === tabId) {
+          sec.classList.remove('hidden');
+          btn.className = 'tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-indigo-600 text-white shadow-lg shadow-indigo-600/25';
+        } else {
+          sec.classList.add('hidden');
+          btn.className = 'tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition text-slate-400 hover:text-white hover:bg-slate-800/60';
+        }
+      }
+      if (tabId === 1) drawMathCanvas();
+      if (tabId === 2) { drawRepCanvas(); drawSplatCanvas(); }
+      if (tabId === 4) drawGameCanvas();
+    }
+
+    // ==================== TAB 1: Covariance Σ = R S S^T R^T & Jacobian J ====================
+    function drawMathCanvas() {
+      const canvas = document.getElementById('mathCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const sx = parseFloat(document.getElementById('mathScaleSlider').value);
+      const sy = 0.70;
+      const rotDeg = parseFloat(document.getElementById('mathRotSlider').value);
+      const tz = parseFloat(document.getElementById('mathTzSlider').value);
+
+      document.getElementById('mathScaleVal').textContent = `${sx.toFixed(2)} : ${sy.toFixed(2)}`;
+      document.getElementById('mathRotVal').textContent = rotDeg + '°';
+      document.getElementById('mathTzVal').textContent = tz.toFixed(2) + ' m';
+
+      const theta = (rotDeg * Math.PI) / 180;
+      const c = Math.cos(theta), s = Math.sin(theta);
+
+      // Divider
+      ctx.strokeStyle = 'rgba(148,163,184,0.18)';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, 16);
+      ctx.lineTo(W * 0.5, H - 16);
+      ctx.stroke();
+
+      // LEFT: 3D World Space Gaussian Ellipsoid Σ = R S S^T R^T
+      const lcx = W * 0.25, lcy = H * 0.54;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(currentLang === 'zh' ? '1. 3D 协方差椭球 Σ = R·S·Sᵀ·Rᵀ' : '1. 3D World Covariance Σ = R·S·Sᵀ·Rᵀ', 18, 26);
+
+      // Draw 3 sigma contour rings
+      [1.8, 1.2, 0.6].forEach((mult, idx) => {
+        ctx.save();
+        ctx.translate(lcx, lcy);
+        ctx.rotate(-theta);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, sx * 38 * mult, sy * 38 * mult, 0, 0, Math.PI * 2);
+        ctx.fillStyle = idx === 0 ? 'rgba(99,102,241,0.14)' : idx === 1 ? 'rgba(99,102,241,0.26)' : 'rgba(129,140,248,0.48)';
+        ctx.fill();
+        ctx.strokeStyle = '#818cf8';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Principal axes R * s_x and R * s_y
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(lcx, lcy);
+      ctx.lineTo(lcx + c * sx * 52, lcy - s * sx * 52);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#10b981';
+      ctx.beginPath();
+      ctx.moveTo(lcx, lcy);
+      ctx.lineTo(lcx - s * sy * 52, lcy - c * sy * 52);
+      ctx.stroke();
+
+      // RIGHT: 2D Screen Space Projected Splat Σ' = J W Σ W^T J^T
+      const rcx = W * 0.75, rcy = H * 0.54;
+      const jScale = 1.0 / tz;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(currentLang === 'zh' ? '2. 雅可比透视投影 2D 斑点 Σ\' = J·W·Σ·Wᵀ·Jᵀ' : '2. Projected 2D Screen Splat Σ\' = J·W·Σ·Wᵀ·Jᵀ', W * 0.53, 26);
+
+      // Screen pixel grid
+      ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+      ctx.lineWidth = 1;
+      for (let gx = W * 0.54; gx < W - 18; gx += 22) {
+        ctx.beginPath(); ctx.moveTo(gx, 42); ctx.lineTo(gx, H - 32); ctx.stroke();
+      }
+      for (let gy = 42; gy < H - 32; gy += 22) {
+        ctx.beginPath(); ctx.moveTo(W * 0.54, gy); ctx.lineTo(W - 18, gy); ctx.stroke();
+      }
+
+      const projRx = sx * 58 * jScale;
+      const projRy = sy * 58 * jScale;
+      [1.7, 1.15, 0.6].forEach((mult, idx) => {
+        ctx.save();
+        ctx.translate(rcx, rcy);
+        ctx.rotate(-theta);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, projRx * mult, projRy * mult, 0, 0, Math.PI * 2);
+        ctx.fillStyle = idx === 0 ? 'rgba(16,185,129,0.16)' : idx === 1 ? 'rgba(16,185,129,0.32)' : 'rgba(52,211,153,0.62)';
+        ctx.fill();
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      const l1 = sx * sx, l2 = sy * sy;
+      const det2d = l1 * l2 * Math.pow(jScale, 4);
+      document.getElementById('readEig').textContent = `+${l1.toFixed(2)}, +${l2.toFixed(2)} (PSD ✓)`;
+      document.getElementById('readJac').textContent = `${jScale.toFixed(3)}×`;
+      document.getElementById('readDet2d').textContent = det2d.toFixed(3);
+    }
+
+    // ==================== TAB 2 LAB 1: Four 3D Representations ====================
+    function setRepMode(m) {
+      repMode = m;
+      const ids = { mesh: 'repBtnMesh', voxel: 'repBtnVoxel', sdf: 'repBtnSdf', gs: 'repBtnGs' };
+      Object.entries(ids).forEach(([k, id]) => {
+        document.getElementById(id).className = k === m
+          ? 'py-2 rounded-xl font-bold border bg-indigo-600 text-white border-indigo-400'
+          : 'py-2 rounded-xl font-bold border bg-slate-800 text-slate-300 border-slate-700';
+      });
+      drawRepCanvas();
+    }
+
+    function drawRepCanvas() {
+      const canvas = document.getElementById('repCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const angDeg = parseFloat(document.getElementById('repAngleSlider').value);
+      document.getElementById('repAngleVal').textContent = angDeg + '°';
+      const cx = W * 0.58, cy = H * 0.52, R = 88;
+
+      if (repMode === 'mesh') {
+        // Explicit Triangle Mesh
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        const segs = 14;
+        for (let i = 0; i < segs; i++) {
+          const a1 = (i / segs) * Math.PI * 2 + angDeg * 0.02;
+          const a2 = ((i + 1) / segs) * Math.PI * 2 + angDeg * 0.02;
+          const x1 = cx + Math.cos(a1) * R, y1 = cy + Math.sin(a1) * R;
+          const x2 = cx + Math.cos(a2) * R, y2 = cy + Math.sin(a2) * R;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('1. Explicit Triangle Mesh: Vertices V + Indexed Faces F (glTF/Raster)', 18, 26);
+      } else if (repMode === 'voxel') {
+        // Voxel Occupancy Grid
+        const cell = 20;
+        for (let gy = cy - 110; gy <= cy + 110; gy += cell) {
+          for (let gx = cx - 110; gx <= cx + 110; gx += cell) {
+            const inside = Math.hypot(gx - cx, gy - cy) <= R;
+            ctx.fillStyle = inside ? 'rgba(245,158,11,0.45)' : 'rgba(30,41,59,0.4)';
+            ctx.strokeStyle = inside ? '#fbbf24' : 'rgba(148,163,184,0.15)';
+            ctx.fillRect(gx - cell * 0.45, gy - cell * 0.45, cell * 0.9, cell * 0.9);
+            ctx.strokeRect(gx - cell * 0.45, gy - cell * 0.45, cell * 0.9, cell * 0.9);
+          }
+        }
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('2. Discrete Voxel Grid: O(N³) Memory Occupancy Lattice', 18, 26);
+      } else if (repMode === 'sdf') {
+        // Implicit SDF + Sphere Tracing Steps
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+        const ox = 52, oy = H * 0.55;
+        const rad = (-angDeg * Math.PI) / 180;
+        const dx = Math.cos(rad), dy = Math.sin(rad);
+        let t = 0;
+        for (let step = 0; step < 7; step++) {
+          const px = ox + dx * t, py = oy + dy * t;
+          const dist = Math.hypot(px - cx, py - cy) - R;
+          if (dist < 2 || t > 420) break;
+          ctx.strokeStyle = 'rgba(52,211,153,0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(px, py, dist, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#34d399';
+          ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+          t += dist;
+        }
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + dx * t, oy + dy * t); ctx.stroke();
+        ctx.fillStyle = '#c084fc';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('3. Implicit SDF f(x)=||x-c||-R & Exact Sphere-Tracing Steps', 18, 26);
+      } else {
+        // 3D Gaussian Splatting Ellipsoids
+        const num = 18;
+        for (let i = 0; i < num; i++) {
+          const a = (i / num) * Math.PI * 2 + angDeg * 0.02;
+          const r = i % 2 === 0 ? R * 0.78 : R * 0.42;
+          const gx = cx + Math.cos(a) * r, gy = cy + Math.sin(a) * r;
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.rotate(a + 0.5);
+          const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 34);
+          grad.addColorStop(0, 'rgba(52, 211, 153, 0.85)');
+          grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+          ctx.fillStyle = grad;
+          ctx.scale(1.4, 0.75);
+          ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('4. 3D Gaussian Splatting: Anisotropic Ellipsoids + Tile α-Blending', 18, 26);
+      }
+    }
+
+    // ==================== TAB 2 LAB 2: 3DGS Alpha Compositor ====================
+    function drawSplatCanvas() {
+      const canvas = document.getElementById('splatCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const scale = parseFloat(document.getElementById('gsScaleSlider').value);
+      const alpha0 = parseFloat(document.getElementById('gsAlphaSlider').value);
+      const orbitDeg = parseFloat(document.getElementById('gsOrbitSlider').value);
+
+      document.getElementById('gsScaleVal').textContent = scale.toFixed(2);
+      document.getElementById('gsAlphaVal').textContent = alpha0.toFixed(2);
+      document.getElementById('gsOrbitVal').textContent = orbitDeg + '°';
+
+      const phi = (orbitDeg * Math.PI) / 180;
+      const rawSplats = [
+        { x: -75, y: -15, z: -60, rx: 56, ry: 28, rot: 0.35, r: 244, g: 63, b: 94 },
+        { x: 0, y: 12, z: 0, rx: 64, ry: 34, rot: -0.4, r: 16, g: 185, b: 129 },
+        { x: 70, y: -10, z: 65, rx: 52, ry: 30, rot: 0.2, r: 56, g: 189, b: 248 },
+        { x: -20, y: -35, z: 40, rx: 48, ry: 26, rot: 0.7, r: 245, g: 158, b: 11 }
+      ];
+
+      // Transform & Radix-Sort by camera depth z_cam
+      const transformed = rawSplats.map(sp => {
+        const xCam = sp.x * Math.cos(phi) - sp.z * Math.sin(phi);
+        const zCam = sp.x * Math.sin(phi) + sp.z * Math.cos(phi) + 220;
+        return { ...sp, xCam, zCam };
+      }).sort((a, b) => b.zCam - a.zCam); // Painter's back-to-front for canvas drawing matches front-to-back T_i
+
+      const cx = W * 0.5, cy = H * 0.52;
+      transformed.forEach(sp => {
+        const pScale = 220 / sp.zCam;
+        const sx = cx + sp.xCam * pScale;
+        const sy = cy + sp.y * pScale;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(sp.rot + phi * 0.3);
+        ctx.scale(sp.rx * scale * pScale / 40, sp.ry * scale * pScale / 40);
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 40);
+        // Spherical Harmonics view-dependent specular boost
+        const shBoost = Math.round(25 * Math.cos(phi));
+        const rCol = Math.min(255, Math.max(0, sp.r + shBoost));
+        const gCol = Math.min(255, Math.max(0, sp.g + shBoost));
+        const bCol = Math.min(255, Math.max(0, sp.b + shBoost));
+        g.addColorStop(0, `rgba(${rCol}, ${gCol}, ${bCol}, ${alpha0})`);
+        g.addColorStop(0.6, `rgba(${rCol}, ${gCol}, ${bCol}, ${alpha0 * 0.45})`);
+        g.addColorStop(1, `rgba(${rCol}, ${gCol}, ${bCol}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 40, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      const finalT = Math.pow(1 - alpha0, rawSplats.length);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(`Depth-Sorted Splats: ${rawSplats.length} | Residual Transmittance T_N = ${finalT.toFixed(4)}`, 18, 24);
+    }
+
+    // ==================== TAB 4: 3-Mission Capstone Game ====================
+    let currentMission = 1;
+    let missionPassed = { 1: false, 2: false, 3: false };
+    let gameM1Mode = 'raw_6dof';
+    let gameM2Mode = 'unsorted';
+    let gameM3Mode = 'fixed_step';
+
+    function selectMission(m) {
+      currentMission = m;
+      document.getElementById('gameFeedbackBox').classList.add('hidden');
+      for (let i = 1; i <= 3; i++) {
+        document.getElementById('missionPanel' + i).classList.toggle('hidden', i !== m);
+        const btn = document.getElementById('missionBtn' + i);
+        btn.className = i === m
+          ? 'py-2 rounded-xl text-xs font-bold border bg-indigo-600 text-white border-indigo-400'
+          : missionPassed[i]
+          ? 'py-2 rounded-xl text-xs font-bold border bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+          : 'py-2 rounded-xl text-xs font-bold border bg-slate-800 text-slate-400 border-slate-700';
+      }
+      drawGameCanvas();
+    }
+
+    function setGameM1(mode) {
+      gameM1Mode = mode;
+      document.getElementById('m1BtnRaw').className = mode === 'raw_6dof' ? 'p-2.5 rounded-xl border text-left font-mono bg-rose-500/20 border-rose-500 text-rose-200' : 'p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400';
+      document.getElementById('m1BtnPsd').className = mode === 'rssrt' ? 'p-2.5 rounded-xl border text-left font-mono bg-emerald-500/20 border-emerald-500 text-emerald-200' : 'p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400';
+      drawGameCanvas();
+    }
+
+    function setGameM2(mode) {
+      gameM2Mode = mode;
+      document.getElementById('m2BtnUnsort').className = mode === 'unsorted' ? 'p-2.5 rounded-xl border text-left font-mono bg-rose-500/20 border-rose-500 text-rose-200' : 'p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400';
+      document.getElementById('m2BtnSort').className = mode === 'radix_sorted' ? 'p-2.5 rounded-xl border text-left font-mono bg-emerald-500/20 border-emerald-500 text-emerald-200' : 'p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400';
+      drawGameCanvas();
+    }
+
+    function setGameM3(mode) {
+      gameM3Mode = mode;
+      document.getElementById('m3BtnFixed').className = mode === 'fixed_step' ? 'p-2.5 rounded-xl border text-left font-mono bg-rose-500/20 border-rose-500 text-rose-200' : 'p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400';
+      document.getElementById('m3BtnSphere').className = mode === 'sphere_trace' ? 'p-2.5 rounded-xl border text-left font-mono bg-emerald-500/20 border-emerald-500 text-emerald-200' : 'p-2.5 rounded-xl border text-left font-mono bg-slate-800 border-slate-700 text-slate-400';
+      drawGameCanvas();
+    }
+
+    function verifyGameMission() {
+      const box = document.getElementById('gameFeedbackBox');
+      box.classList.remove('hidden');
+      let ok = false, msg = '';
+
+      if (currentMission === 1) {
+        ok = gameM1Mode === 'rssrt';
+        msg = ok
+          ? (currentLang === 'zh'
+            ? '✅ 关卡 1 通过！将协方差参数化为 Σ = R(q)·S·Sᵀ·R(q)ᵀ 后，vᵀΣv = ||SᵀRᵀv||² ≥ 0 恒成立，3D 高斯椭球永远正定收敛！'
+            : '✅ Mission 1 Passed! Factorizing Σ = R(q)SSᵀR(q)ᵀ guarantees vᵀΣv = ||SᵀRᵀv||² ≥ 0 (strictly PSD)!')
+          : (currentLang === 'zh'
+            ? '⚠️ 直接优化 6 自由度矩阵产生了负特征值 λ₂ = -0.65，椭球退化为无界双曲面！请切换为 RSSᵀRᵀ 分解。'
+            : '⚠️ Unconstrained 6-DOF matrix optimization yielded λ₂ = -0.65 < 0! Switch to Σ = RSSᵀRᵀ.');
+      } else if (currentMission === 2) {
+        ok = gameM2Mode === 'radix_sorted';
+        msg = ok
+          ? (currentLang === 'zh'
+            ? '✅ 关卡 2 通过！WebGPU 16×16 瓦片基数排序保证斑点严格按相机深度由近及远累乘 T_i = ∏(1-α_j)，遮挡关系完美正确！'
+            : '✅ Mission 2 Passed! Tile-based Radix Sort enforces strict front-to-back transmittance accumulation!')
+          : (currentLang === 'zh'
+            ? '⚠️ 未排序的 α 混合违反非交换透射率公式，导致远景斑点错误盖住近景！请开启瓦片基数排序。'
+            : '⚠️ Unsorted α-blending causes depth inversion! Enable Tile-Depth Radix Sort.');
+      } else {
+        ok = gameM3Mode === 'sphere_trace';
+        msg = ok
+          ? (currentLang === 'zh'
+            ? '✅ 关卡 3 通过！以欧氏符号距离 Δt = f_SDF(p) 步进的 Sphere Tracing 绝不穿透任何表面！恭喜圆满通关全部 32 课！🎉'
+            : '✅ Mission 3 Passed! Exact SDF Sphere Tracing guarantees zero tunneling! Congratulations on completing all 32 Lessons! 🎉')
+          : (currentLang === 'zh'
+            ? '⚠️ 固定大步长 Δt = 0.45 直接跨过了薄曲面产生穿模漏交！请切换为 SDF Sphere Tracing。'
+            : '⚠️ Fixed step Δt = 0.45 tunnels across thin geometry! Switch to SDF Sphere Tracing.');
+      }
+
+      if (ok) missionPassed[currentMission] = true;
+      const count = Object.values(missionPassed).filter(Boolean).length;
+      document.getElementById('gameProgressBadge').textContent = `${count} / 3 Passed`;
+      box.className = ok
+        ? 'p-3.5 rounded-xl border text-xs leading-relaxed bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+        : 'p-3.5 rounded-xl border text-xs leading-relaxed bg-rose-500/15 border-rose-500/40 text-rose-200';
+      box.textContent = msg;
+      selectMission(currentMission);
+    }
+
+    function drawGameCanvas() {
+      const canvas = document.getElementById('gameCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const cx = W * 0.5, cy = H * 0.55;
+      if (currentMission === 1) {
+        const ok = gameM1Mode === 'rssrt';
+        ctx.fillStyle = ok ? '#34d399' : '#fb7185';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(
+          ok
+            ? 'Σ = R(q)·S·Sᵀ·R(q)ᵀ → Eigenvalues (+2.40, +0.65) STRICTLY PSD ✓'
+            : 'Raw 6-DOF Matrix Σ → Eigenvalues (+2.40, -0.65) HYPERBOLOID EXPLOSION ✗',
+          24,
+          32
+        );
+        if (ok) {
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 125, 65, -0.35, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          for (let x = -180; x <= 180; x += 6) {
+            const y = Math.sqrt(1 + (x * x) / 3600) * 45;
+            if (x === -180) ctx.moveTo(cx + x, cy - y); else ctx.lineTo(cx + x, cy - y);
+          }
+          ctx.stroke();
+        }
+      } else if (currentMission === 2) {
+        const ok = gameM2Mode === 'radix_sorted';
+        ctx.fillStyle = ok ? '#34d399' : '#fb7185';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(
+          ok
+            ? '64-Bit Tile Radix Sort: Near Gold Splat Occludes Far Blue Splat ✓'
+            : 'Unsorted Buffer Order: Far Blue Splat Bleeds Over Near Gold Splat ✗',
+          24,
+          32
+        );
+        const drawCircle = (x, y, r, col) => {
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        };
+        if (ok) {
+          drawCircle(cx + 35, cy, 78, 'rgba(56, 189, 248, 0.85)');
+          drawCircle(cx - 25, cy, 88, 'rgba(245, 158, 11, 0.92)');
+        } else {
+          drawCircle(cx - 25, cy, 88, 'rgba(245, 158, 11, 0.92)');
+          drawCircle(cx + 35, cy, 78, 'rgba(56, 189, 248, 0.85)');
+        }
+      } else {
+        const ok = gameM3Mode === 'sphere_trace';
+        ctx.fillStyle = ok ? '#34d399' : '#fb7185';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(
+          ok
+            ? 'Exact SDF Sphere Tracing Δt = f(p): Converged on Surface Hit ✓'
+            : 'Fixed Step Δt = 0.45: Tunneled Right Through Surface Wall ✗',
+          24,
+          32
+        );
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cx + 70, cy, 65, 0, Math.PI * 2); ctx.stroke();
+
+        ctx.strokeStyle = ok ? '#10b981' : '#f43f5e';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(80, cy - 20);
+        ctx.lineTo(ok ? cx + 70 - 62 : W - 40, cy - 20);
+        ctx.stroke();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      drawMathCanvas();
+      drawRepCanvas();
+      drawSplatCanvas();
+      drawGameCanvas();
+      if (window.renderMathInElement) {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ]
+        });
+      }
+    });
+  </script>
+</body>
+</html>

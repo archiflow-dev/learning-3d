@@ -775,9 +775,10 @@ export const LESSONS: LessonItem[] = [
     stageId: 6,
     title: '现代 3D Foundation 终极贯通：glTF、WebGPU 与 3D Gaussian Splatting',
     subtitle: 'Modern 3D Scene Standards (glTF/USD), WebGPU Compute & 3DGS / Neural Rendering',
-    concepts: ['glTF 2.0 & OpenUSD 现代资产结构', 'WebGL 状态机 vs WebGPU 现代命令管线', '显式网格 vs 隐式 SDF Raymarching', '3D Gaussian Splatting (3DGS) 协方差矩阵投影与 Alpha 混合'],
+    concepts: ['glTF 2.0 & OpenUSD 现代资产结构', 'WebGPU 状态机 vs WebGPU 现代命令管线', '显式网格 vs 隐式 SDF Raymarching', '3D Gaussian Splatting (3DGS) 协方差矩阵投影与 Alpha 混合'],
     playgroundTitle: '现代 3D 四大表示法同屏实验室 (Mesh / Voxel / SDF / 3DGS)',
-    playgroundDescription: '将整门课程所学的 3D 变换、协方差矩阵、光栅化与球谐光照融会贯通，实时交互操控 3D 高斯椭球泼溅合成。',
+    playgroundDescription: '将整门课程 32 讲所学的 3D 缩放、四元数旋转、透视雅可比导数、球谐光照与瓦片光栅化融会贯通，推导 3DGS 协方差正定分解 Σ=RSSᵀRᵀ 与 2D 投影 Σ\'=JWΣWᵀJᵀ，在双实验台同屏对比 Mesh/Voxel/SDF/3DGS 四大表示法并畅玩 3 关现代 3D Foundation 总架构师终极游戏。',
+    isImplemented: true,
     videos: [
       {
         course: 'EXT',
